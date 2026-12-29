@@ -26,7 +26,7 @@ data = get_ge_prices()
 tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🔮 Battlestaff Alchs",
     "🐉 Vorkath Tracker",
-    "💍 BAD AFKER Rings",
+    "💍 Sapphire Rings",
     "📊 Hiscores & Levels",
     "🚨 Live GE Alerts"
 ])
@@ -144,24 +144,34 @@ with tab1:
             st.write(f"**Step 2 (Complete Partial Stock):** Buy **{unpaired_plain:,}** {orb_name} + **{unpaired_orbs:,}** Battlestaff (Cost: **{step2_cost:,} GP**)")
             st.write(f"**Step 3 (Buy Full New Sets):** **{buy_zaff}** Zaff + **{buy_ge}** GE Battlestaff")
             st.write(f"**Total Run Output:** **{total_alchs:,} alchs** | **+{run_profit:,} GP** total cash added | **+{total_craft_staffs * xp:,.1f} Craft XP** + **+{total_alchs * 65:,} Magic XP**")
-
-# === TAB 2: VORKATH GOAL TRACKER ===
+# === TAB 2: VORKATH GOAL TRACKER (CUSTOM KC/TRIP + FIGHT TIME) ===
 with tab2:
     st.subheader("Vorkath Goal & Grind Tracker")
-    c1, c2, c3 = st.columns(3)
-    goal_gp = c1.number_input("Target GP Needed", value=max(1000000, live_bond_price - total_liquid_value), step=500000)
-    avg_kill = c2.number_input("Avg GP per Kill", value=135000, step=5000)
-    kc_hr = c3.number_input("Kills per Hour", value=20, step=1)
+    c1, c2 = st.columns(2)
+    with c1:
+        goal_gp = st.number_input("Target GP Needed", value=max(1000000, live_bond_price - total_liquid_value), step=500000)
+        avg_kill = st.number_input("Avg GP per Kill", value=135000, step=5000)
+        kc_per_trip = st.number_input("Kills per Trip (KC/Trip)", value=get_saved_int("vork_kc", 3), min_value=1, step=1)
+    with c2:
+        avg_fight_sec = st.number_input("Avg Fight Time (Seconds)", value=get_saved_int("vork_sec", 110), min_value=30, step=5)
+        bank_travel_sec = st.number_input("Bank & Boat Time per Trip (Seconds)", value=get_saved_int("vork_bank", 45), min_value=10, step=5)
 
-    kills_needed = (goal_gp // avg_kill) + 1
-    m1, m2, m3 = st.columns(3)
+    kills_needed = (goal_gp // max(1, avg_kill)) + 1
+    trips_needed = kills_needed / kc_per_trip
+
+    total_seconds = (kills_needed * avg_fight_sec) + (trips_needed * bank_travel_sec)
+    total_hours = total_seconds / 3600
+    effective_kc_hr = kills_needed / max(0.01, total_hours)
+
+    m1, m2, m3, m4 = st.columns(4)
     m1.metric("Kills Needed", f"{kills_needed:,} KC")
-    m2.metric("Est. Trips (~3 kc/trip)", f"{kills_needed / 3:.1f} trips")
-    m3.metric("Est. Grind Time", f"{kills_needed / kc_hr:.1f} hrs")
+    m2.metric("Trips Needed", f"{trips_needed:.1f} trips")
+    m3.metric("Effective Speed", f"{effective_kc_hr:.1f} KC/hr")
+    m4.metric("Realistic Grind Time", f"{total_hours:.1f} hrs")
 
-# === TAB 3: BAD AFKER SAPPHIRE RINGS ===
+# === TAB 3: SAPPHIRE RINGS ===
 with tab3:
-    st.subheader("BAD AFKER: Sapphire ring & Ring of recoil Alt Tracker")
+    st.subheader("Sapphire ring & Ring of recoil Tracker")
     c1, c2 = st.columns(2)
     rings_left = c1.number_input("Sapphire ring Remaining in Batch", value=get_saved_int("rings", 0), step=500)
     enchant_recoil = c2.checkbox("Enchant into Ring of recoil", value=True)
@@ -262,6 +272,9 @@ with tab5:
         "natures": str(int(owned_natures)),
         "zaff": str(int(zaff_count)),
         "rings": str(int(rings_left)),
+        "vork_kc": str(int(kc_per_trip)),
+        "vork_sec": str(int(avg_fight_sec)),
+        "vork_bank": str(int(bank_travel_sec)),
     })
 
     if ticker_on:
