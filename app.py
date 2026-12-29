@@ -7,6 +7,14 @@ import streamlit as st
 st.set_page_config(page_title="OSRS Efficiency Dashboard", page_icon="⚔️", layout="wide")
 st.title("⚔️ OSRS Efficiency & Profit Dashboard")
 
+# --- AUTO-SAVE & LOAD INPUTS FROM BROWSER URL ---
+qp = st.query_params
+def get_saved_int(key, default):
+    try:
+        return int(qp.get(key, default))
+    except ValueError:
+        return default
+
 @st.cache_data(ttl=30)
 def get_ge_prices():
     base = "https://prices.runescape." + "wiki"
@@ -23,27 +31,35 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🚨 Live GE Alerts"
 ])
 
-# === TAB 1: BATTLESTAFF CRAFTING + HIGH ALCH (BOND BUILDER + PROTECTOR) ===
+# === TAB 1: BATTLESTAFF CRAFTING + HIGH ALCH (INVENTORY + BOND PLANNER) ===
 with tab1:
     st.subheader("Battlestaff Crafting + High Alch Planner")
     live_bond_price = data["13190"]["high"]
-    
-    col1, col2 = st.columns(2)
-    with col1:
-        cash_stack = st.number_input("Current Cash Stack (GP)", value=3500000, step=100000)
-        extra_cushion = st.number_input("Extra Cash Cushion Above Bond (GP)", value=0, step=100000)
-        bond_goal = live_bond_price + extra_cushion
-    with col2:
-        include_zaff = st.checkbox("Include Zaff Daily Staffs (7,000 GP)", value=True)
-        zaff_count = st.number_input("Zaff Staffs Quantity", value=120, step=120, disabled=not include_zaff)
-
     plain_staff = data["1391"]["high"]
     nature = data["561"]["high"]
     alch_val = 9300
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        cash_stack = st.number_input("Current Cash Stack (GP)", value=get_saved_int("cash", 3500000), step=100000)
+        extra_cushion = st.number_input("Extra Cash Cushion Above Bond (GP)", value=get_saved_int("cushion", 0), step=100000)
+        bond_goal = live_bond_price + extra_cushion
+    with col2:
+        owned_plain = st.number_input("Owned Plain Battlestaves (In Bank/Inv)", value=get_saved_int("plain", 61), step=10)
+        owned_finished = st.number_input("Owned Finished Staffs (Ready to Alch)", value=get_saved_int("finished", 70), step=10)
+        owned_natures = st.number_input("Owned Nature Runes", value=get_saved_int("natures", 11000), step=500)
+    with col3:
+        include_zaff = st.checkbox("Include Zaff Daily Staffs (7,000 GP)", value=True)
+        zaff_count = st.number_input("Zaff Staffs Quantity", value=get_saved_int("zaff", 120), step=120, disabled=not include_zaff)
+
     active_zaff = zaff_count if include_zaff else 0
     zaff_bonus = (plain_staff - 7000) * active_zaff
+    finished_alch_cash = owned_finished * alch_val
 
     st.info(f"**Live GE:** Bond: **{live_bond_price:,} GP** | Plain Staff: **{plain_staff:,} GP** | Nature Rune: **{nature:,} GP**" + (f" | **Zaff Bonus:** +{zaff_bonus:,} GP!" if active_zaff > 0 else ""))
+
+    if owned_finished > 0 or owned_plain > 0:
+        st.caption(f"🎒 **Current Stock:** **{owned_finished:,}** finished staffs (= **{finished_alch_cash:,} GP** in alchs!) + **{owned_plain:,}** plain staffs waiting for orbs | **{owned_natures:,}** nature runes")
 
     orbs = {
         "Water battlestaff": ["571", 100.0],
@@ -52,67 +68,59 @@ with tab1:
         "Air battlestaff":   ["573", 137.5]
     }
 
-    if cash_stack < bond_goal:
-        gp_needed_for_bond = bond_goal - cash_stack
-        st.warning(f"🎯 **Bond Builder Mode:** Working with **{cash_stack:,} GP** — need **{gp_needed_for_bond:,} GP** more profit to hit your **{bond_goal:,} GP** Bond goal!")
+    total_liquid_value = cash_stack + finished_alch_cash
 
-        for name, info in orbs.items():
-            orb_cost = data[info[0]]["high"]
-            xp = info[1]
-            ge_cost = plain_staff + orb_cost + nature
-            ge_prof = alch_val - ge_cost
-            zaff_cost = 7000 + orb_cost + nature
-            zaff_prof = alch_val - zaff_cost
-
-            if cash_stack < (active_zaff * zaff_cost):
-                buy_now_zaff = cash_stack // zaff_cost
-                buy_now_ge = 0
-                run_profit = buy_now_zaff * zaff_prof
-            else:
-                buy_now_zaff = active_zaff
-                buy_now_ge = (cash_stack - (active_zaff * zaff_cost)) // ge_cost
-                run_profit = (buy_now_zaff * zaff_prof) + (buy_now_ge * ge_prof)
-
-            total_buy_now = buy_now_zaff + buy_now_ge
-
-            with st.expander(f"{name} — GE Profit: {ge_prof:+} GP | Zaff Profit: {zaff_prof:+} GP", expanded=(name in ["Water battlestaff", "Earth battlestaff"])):
-                st.write(f"**This Run (With Your {cash_stack:,} GP):** Buy **{buy_now_zaff}** Zaff + **{buy_now_ge}** GE = **{total_buy_now:,} staffs** → Makes **{run_profit:+,} GP** profit (+{total_buy_now * xp:,.1f} Craft XP)")
-                if ge_prof > 0:
-                    profit_after_zaff = max(0, gp_needed_for_bond - (active_zaff * zaff_prof))
-                    extra_ge_needed = (profit_after_zaff // ge_prof) + 1 if profit_after_zaff > 0 else 0
-                    total_staffs_for_bond = active_zaff + extra_ge_needed
-                    loops_needed = total_staffs_for_bond / max(1, total_buy_now)
-                    st.write(f"**Full Road to Bond ({gp_needed_for_bond:,} GP needed):** Craft & alch **{total_staffs_for_bond:,} total staffs** (~**{loops_needed:.1f}** full cash-stack runs)")
-                else:
-                    st.error("Negative GE margin right now—stick to Water or Earth orbs for Bond profit!")
+    if total_liquid_value < bond_goal:
+        gp_needed_for_bond = bond_goal - total_liquid_value
+        st.warning(f"🎯 **Bond Builder Mode:** Liquid GP + Finished Alchs = **{total_liquid_value:,} GP** — need **{gp_needed_for_bond:,} GP** more profit to hit your **{bond_goal:,} GP** Bond!")
     else:
-        spendable = cash_stack - bond_goal
-        st.success(f"✅ **Bond Secured ({bond_goal:,} GP protected)!** Spendable Cash Above Bond: **{spendable:,} GP**")
+        spendable = total_liquid_value - bond_goal
+        st.success(f"✅ **Bond Secured ({bond_goal:,} GP protected)!** Spendable Cash + Alchs Above Bond: **{spendable:,} GP**")
 
-        for name, info in orbs.items():
-            orb_cost = data[info[0]]["high"]
-            xp = info[1]
-            ge_cost = plain_staff + orb_cost + nature
-            ge_prof = alch_val - ge_cost
-            zaff_cost = 7000 + orb_cost + nature
-            zaff_prof = alch_val - zaff_cost
+    for name, info in orbs.items():
+        orb_cost = data[info[0]]["high"]
+        xp = info[1]
+        rune_fee = 0 if owned_natures > 0 else nature
+        ge_cost = plain_staff + orb_cost + rune_fee
+        ge_prof = alch_val - ge_cost
+        zaff_cost = 7000 + orb_cost + rune_fee
+        zaff_prof = alch_val - zaff_cost
 
-            cash_left = spendable - (active_zaff * zaff_cost)
-            with st.expander(f"{name} — GE Profit: {ge_prof:+} GP | Zaff Profit: {zaff_prof:+} GP", expanded=(name == "Earth battlestaff")):
-                if cash_left < 0:
-                    st.warning(f"Can only afford **{spendable // zaff_cost}** of your {active_zaff} Zaff staffs above your bond buffer.")
-                else:
-                    extra_ge = cash_left // ge_cost
-                    total_staffs = active_zaff + extra_ge
-                    total_profit = (active_zaff * zaff_prof) + (extra_ge * ge_prof)
-                    st.write(f"**Buy Plan:** {active_zaff} Zaff + {extra_ge} GE = **{total_staffs:,} total staffs**")
-                    st.write(f"**Total Batch Profit:** {total_profit:,} GP | **Total Craft XP:** {total_staffs * xp:,.1f} XP")
+        owned_plain_cost = owned_plain * (orb_cost + rune_fee)
+        owned_plain_profit = owned_plain * (alch_val - (orb_cost + rune_fee))
 
+        cash_after_owned = cash_stack - owned_plain_cost
+        if cash_after_owned < 0:
+            afford_owned_plain = cash_stack // max(1, (orb_cost + rune_fee))
+            buy_zaff = 0
+            buy_ge = 0
+            run_profit = finished_alch_cash + (afford_owned_plain * (alch_val - (orb_cost + rune_fee)))
+            total_craft_staffs = afford_owned_plain
+        else:
+            afford_owned_plain = owned_plain
+            cash_after_zaff = cash_after_owned - (active_zaff * zaff_cost)
+            if cash_after_zaff < 0:
+                buy_zaff = cash_after_owned // zaff_cost
+                buy_ge = 0
+            else:
+                buy_zaff = active_zaff
+                buy_ge = cash_after_zaff // ge_cost
+
+            total_craft_staffs = afford_owned_plain + buy_zaff + buy_ge
+            run_profit = finished_alch_cash + owned_plain_profit + (buy_zaff * zaff_prof) + (buy_ge * ge_prof)
+
+        total_alchs = owned_finished + total_craft_staffs
+
+        with st.expander(f"{name} — Orb Cost: {orb_cost:,} GP | New GE Profit: {ge_prof:+} GP", expanded=(name in ["Water battlestaff", "Earth battlestaff"])):
+            st.write(f"**Step 1 (Alch Owned Finished):** **{owned_finished:,}** staffs → **+{finished_alch_cash:,} GP** cash")
+            st.write(f"**Step 2 (Buy Orbs for Owned Plain):** Buy **{afford_owned_plain:,}** orbs ({owned_plain_cost:,} GP) → **+{owned_plain_profit:,} GP** net value")
+            st.write(f"**Step 3 (Buy New Staffs + Orbs):** **{buy_zaff}** Zaff + **{buy_ge}** GE staffs")
+            st.write(f"**Total Run Output:** **{total_alchs:,} alchs** | **+{run_profit:,} GP** total cash added | **+{total_craft_staffs * xp:,.1f} Craft XP** + **+{total_alchs * 65:,} Magic XP**")
 # === TAB 2: VORKATH GOAL TRACKER ===
 with tab2:
     st.subheader("Vorkath Goal & Grind Tracker")
     c1, c2, c3 = st.columns(3)
-    goal_gp = c1.number_input("Target GP Needed", value=max(1000000, live_bond_price - cash_stack), step=500000)
+    goal_gp = c1.number_input("Target GP Needed", value=max(1000000, live_bond_price - total_liquid_value), step=500000)
     avg_kill = c2.number_input("Avg GP per Kill", value=135000, step=5000)
     kc_hr = c3.number_input("Kills per Hour", value=20, step=1)
 
@@ -126,7 +134,7 @@ with tab2:
 with tab3:
     st.subheader("BAD AFKER: Sapphire Ring & Recoil Alt Tracker")
     c1, c2 = st.columns(2)
-    rings_left = c1.number_input("Rings Remaining in Batch", value=9588, step=500)
+    rings_left = c1.number_input("Rings Remaining in Batch", value=get_saved_int("rings", 9588), step=500)
     enchant_recoil = c2.checkbox("Enchant into Rings of Recoil", value=True)
 
     gold = data["2357"]["high"]
@@ -210,6 +218,17 @@ with tab5:
     cols[4].metric("Recoil Ring", f"{recoil_prof:+} GP")
     if recoil_prof >= target_recoil_gp:
         st.success(f"🚨 **BUY NOW!** Rings of Recoil hit **{recoil_prof:+} GP** profit (Target: {target_recoil_gp} GP)!")
+
+    # Save current numbers straight into the URL bar so bookmarking remembers them!
+    st.query_params.update({
+        "cash": str(int(cash_stack)),
+        "cushion": str(int(extra_cushion)),
+        "plain": str(int(owned_plain)),
+        "finished": str(int(owned_finished)),
+        "natures": str(int(owned_natures)),
+        "zaff": str(int(zaff_count)),
+        "rings": str(int(rings_left)),
+    })
 
     if ticker_on:
         time.sleep(30)
