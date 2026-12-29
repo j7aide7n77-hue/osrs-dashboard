@@ -10,9 +10,8 @@ st.title("⚔️ OSRS Efficiency & Profit Dashboard")
 @st.cache_data(ttl=30)
 def get_ge_prices():
     base = "https://prices.runescape." + "wiki"
-    endpoint = "/api/v1/osrs/latest"
     headers = {"User-Agent": "OSRS_Streamlit_Dashboard - PythonLearning"}
-    return requests.get(base + endpoint, headers=headers).json()["data"]
+    return requests.get(base + "/api/v1/osrs/latest", headers=headers).json()["data"]
 
 data = get_ge_prices()
 
@@ -27,7 +26,6 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
 # === TAB 1: BATTLESTAFF CRAFTING + HIGH ALCH (BOND BUILDER + PROTECTOR) ===
 with tab1:
     st.subheader("Battlestaff Crafting + High Alch Planner")
-    
     live_bond_price = data["13190"]["high"]
     
     col1, col2 = st.columns(2)
@@ -54,10 +52,9 @@ with tab1:
         "Air battlestaff":   ["573", 137.5]
     }
 
-    # MODE A: Building up toward a Bond (Cash is under Bond Goal)
     if cash_stack < bond_goal:
         gp_needed_for_bond = bond_goal - cash_stack
-        st.warning(f"🎯 **Bond Builder Mode:** You have **{cash_stack:,} GP** to work with and need **{gp_needed_for_bond:,} GP** more profit to hit your **{bond_goal:,} GP** Bond goal!")
+        st.warning(f"🎯 **Bond Builder Mode:** Working with **{cash_stack:,} GP** — need **{gp_needed_for_bond:,} GP** more profit to hit your **{bond_goal:,} GP** Bond goal!")
 
         for name, info in orbs.items():
             orb_cost = data[info[0]]["high"]
@@ -80,7 +77,6 @@ with tab1:
 
             with st.expander(f"{name} — GE Profit: {ge_prof:+} GP | Zaff Profit: {zaff_prof:+} GP", expanded=(name in ["Water battlestaff", "Earth battlestaff"])):
                 st.write(f"**This Run (With Your {cash_stack:,} GP):** Buy **{buy_now_zaff}** Zaff + **{buy_now_ge}** GE = **{total_buy_now:,} staffs** → Makes **{run_profit:+,} GP** profit (+{total_buy_now * xp:,.1f} Craft XP)")
-                
                 if ge_prof > 0:
                     profit_after_zaff = max(0, gp_needed_for_bond - (active_zaff * zaff_prof))
                     extra_ge_needed = (profit_after_zaff // ge_prof) + 1 if profit_after_zaff > 0 else 0
@@ -89,8 +85,6 @@ with tab1:
                     st.write(f"**Full Road to Bond ({gp_needed_for_bond:,} GP needed):** Craft & alch **{total_staffs_for_bond:,} total staffs** (~**{loops_needed:.1f}** full cash-stack runs)")
                 else:
                     st.error("Negative GE margin right now—stick to Water or Earth orbs for Bond profit!")
-
-    # MODE B: Bond Already Secured (Cash is above Bond Goal)
     else:
         spendable = cash_stack - bond_goal
         st.success(f"✅ **Bond Secured ({bond_goal:,} GP protected)!** Spendable Cash Above Bond: **{spendable:,} GP**")
@@ -140,7 +134,6 @@ with tab3:
     s_ring = data["1637"]["high"]
     r_ring = data["2550"]["high"]
     cosmic = data["564"]["high"]
-
     smelt_cost = gold + sapph
     st.caption(f"Live Prices — Gold Bar: {gold} GP | Sapphire: {sapph} GP | Cosmic Rune: {cosmic} GP")
 
@@ -201,19 +194,23 @@ with tab5:
     ticker_on = c1.toggle("Auto-Refresh Active (30s)", value=False)
     target_staff_gp = c2.number_input("Battlestaff Alert Target (GP)", value=350, step=10)
     target_recoil_gp = c3.number_input("Recoil Ring Alert Target (GP)", value=200, step=10)
-now_pst = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%I:%M:%S %p")
-st.caption(f"Last Checked: {now_pst} PST | Live Bond Price: {live_bond_price:,} GP")
-orbs_live = {"Water": "571", "Earth": "575", "Fire": "569", "Air": "573"}
-cols = st.columns(5)
-for idx, (elem, orb_id) in enumerate(orbs_live.items()):
-prof = 9300 - (plain_staff + data[orb_id]["high"] + nature)
-cols[idx].metric(f"{elem} Staff", f"{prof:+} GP")
-if prof >= target_staff_gp:
-st.success(f"🚨 BUY NOW! {elem} Battlestaves hit {prof:+} GP profit (Target: {target_staff_gp} GP)!")
-recoil_prof = int(data["2550"]["high"] * 0.98) - (data["2357"]["high"] + data["1607"]["high"] + data["564"]["high"])
-cols[4].metric("Recoil Ring", f"{recoil_prof:+} GP")
-if recoil_prof >= target_recoil_gp:
-st.success(f"🚨 BUY NOW! Rings of Recoil hit {recoil_prof:+} GP profit (Target: {target_recoil_gp} GP)!")
-if ticker_on:
-time.sleep(30)
-st.rerun()
+
+    now_pst = datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%I:%M:%S %p")
+    st.caption(f"Last Checked: **{now_pst} PST** | Live Bond Price: **{live_bond_price:,} GP**")
+
+    orbs_live = {"Water": "571", "Earth": "575", "Fire": "569", "Air": "573"}
+    cols = st.columns(5)
+    for idx, (elem, orb_id) in enumerate(orbs_live.items()):
+        prof = 9300 - (plain_staff + data[orb_id]["high"] + nature)
+        cols[idx].metric(f"{elem} Staff", f"{prof:+} GP")
+        if prof >= target_staff_gp:
+            st.success(f"🚨 **BUY NOW!** {elem} Battlestaves hit **{prof:+} GP** profit (Target: {target_staff_gp} GP)!")
+
+    recoil_prof = int(data["2550"]["high"] * 0.98) - (data["2357"]["high"] + data["1607"]["high"] + data["564"]["high"])
+    cols[4].metric("Recoil Ring", f"{recoil_prof:+} GP")
+    if recoil_prof >= target_recoil_gp:
+        st.success(f"🚨 **BUY NOW!** Rings of Recoil hit **{recoil_prof:+} GP** profit (Target: {target_recoil_gp} GP)!")
+
+    if ticker_on:
+        time.sleep(30)
+        st.rerun()
