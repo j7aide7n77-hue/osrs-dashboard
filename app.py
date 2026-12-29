@@ -31,7 +31,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🚨 Live GE Alerts"
 ])
 
-# === TAB 1: BATTLESTAFF CRAFTING + HIGH ALCH (INVENTORY + BOND PLANNER) ===
+# === TAB 1: BATTLESTAFF CRAFTING + HIGH ALCH (FULL INVENTORY + BOND PLANNER) ===
 with tab1:
     st.subheader("Battlestaff Crafting + High Alch Planner")
     live_bond_price = data["13190"]["high"]
@@ -45,10 +45,12 @@ with tab1:
         extra_cushion = st.number_input("Extra Cash Cushion Above Bond (GP)", value=get_saved_int("cushion", 0), step=100000)
         bond_goal = live_bond_price + extra_cushion
     with col2:
-        owned_plain = st.number_input("Owned Plain Battlestaves (In Bank/Inv)", value=get_saved_int("plain", 0), step=10)
+        owned_plain = st.number_input("Owned Plain Battlestaves", value=get_saved_int("plain", 0), step=10)
+        owned_orbs = st.number_input("Owned Elemental Orbs", value=get_saved_int("orbs", 0), step=10)
+        owned_orb_type = st.selectbox("Owned Orb Element", ["Earth", "Water", "Fire", "Air"], index=0)
+    with col3:
         owned_finished = st.number_input("Owned Finished Staffs (Ready to Alch)", value=get_saved_int("finished", 0), step=10)
         owned_natures = st.number_input("Owned Nature Runes", value=get_saved_int("natures", 0), step=500)
-    with col3:
         include_zaff = st.checkbox("Include Zaff Daily Staffs (7,000 GP)", value=False)
         zaff_choice = st.selectbox(
             "Zaff Daily Tier / Amount",
@@ -67,14 +69,14 @@ with tab1:
 
     st.info(f"**Live GE:** Bond: **{live_bond_price:,} GP** | Plain Staff: **{plain_staff:,} GP** | Nature Rune: **{nature:,} GP**" + (f" | **Zaff Bonus:** +{zaff_bonus:,} GP!" if active_zaff > 0 else ""))
 
-    if owned_finished > 0 or owned_plain > 0:
-        st.caption(f"🎒 **Current Stock:** **{owned_finished:,}** finished staffs (= **{finished_alch_cash:,} GP** in alchs!) + **{owned_plain:,}** plain staffs waiting for orbs | **{owned_natures:,}** nature runes")
+    if owned_finished > 0 or owned_plain > 0 or owned_orbs > 0:
+        st.caption(f"🎒 **Current Stock:** **{owned_finished:,}** finished staffs (= **{finished_alch_cash:,} GP** in alchs!) | **{owned_plain:,}** plain staffs | **{owned_orbs:,}** {owned_orb_type} orbs | **{owned_natures:,}** nature runes")
 
     orbs = {
-        "Water battlestaff": ["571", 100.0],
-        "Earth battlestaff": ["575", 112.5],
-        "Fire battlestaff":  ["569", 125.0],
-        "Air battlestaff":   ["573", 137.5]
+        "Water battlestaff": ["571", 100.0, "Water"],
+        "Earth battlestaff": ["575", 112.5, "Earth"],
+        "Fire battlestaff":  ["569", 125.0, "Fire"],
+        "Air battlestaff":   ["573", 137.5, "Air"]
     }
 
     total_liquid_value = cash_stack + finished_alch_cash
@@ -89,41 +91,54 @@ with tab1:
     for name, info in orbs.items():
         orb_cost = data[info[0]]["high"]
         xp = info[1]
+        elem_label = info[2]
         rune_fee = 0 if owned_natures > 0 else nature
         ge_cost = plain_staff + orb_cost + rune_fee
         ge_prof = alch_val - ge_cost
         zaff_cost = 7000 + orb_cost + rune_fee
         zaff_prof = alch_val - zaff_cost
 
-        owned_plain_cost = owned_plain * (orb_cost + rune_fee)
-        owned_plain_profit = owned_plain * (alch_val - (orb_cost + rune_fee))
+        # Match owned orbs if this row matches your selected Owned Orb Element
+        matching_orbs = owned_orbs if elem_label == owned_orb_type else 0
+        free_pairs = min(owned_plain, matching_orbs)
+        unpaired_plain = owned_plain - free_pairs
+        unpaired_orbs = matching_orbs - free_pairs
 
-        cash_after_owned = cash_stack - owned_plain_cost
-        if cash_after_owned < 0:
-            afford_owned_plain = cash_stack // max(1, (orb_cost + rune_fee))
+        # Step 1: Free pairs (owned plain + owned orb -> 0 GP orb/staff cost!)
+        free_pairs_profit = free_pairs * (alch_val - rune_fee)
+
+        # Step 2: Remaining owned plain staffs (only need to buy orbs) + remaining owned orbs (only need plain staffs)
+        need_orbs_cost = unpaired_plain * (orb_cost + rune_fee)
+        need_staffs_cost = unpaired_orbs * (plain_staff + rune_fee)
+        step2_cost = need_orbs_cost + need_staffs_cost
+        step2_profit = (unpaired_plain * (alch_val - (orb_cost + rune_fee))) + (unpaired_orbs * (alch_val - (plain_staff + rune_fee)))
+
+        # Step 3: Remaining cash goes to Zaff + full GE sets
+        cash_after_step2 = cash_stack - step2_cost
+        if cash_after_step2 < 0:
             buy_zaff = 0
             buy_ge = 0
-            run_profit = finished_alch_cash + (afford_owned_plain * (alch_val - (orb_cost + rune_fee)))
-            total_craft_staffs = afford_owned_plain
+            extra_affordable = cash_stack // max(1, (orb_cost + rune_fee))
+            total_craft_staffs = free_pairs + extra_affordable
+            run_profit = finished_alch_cash + free_pairs_profit + (extra_affordable * (alch_val - (orb_cost + rune_fee)))
         else:
-            afford_owned_plain = owned_plain
-            cash_after_zaff = cash_after_owned - (active_zaff * zaff_cost)
+            cash_after_zaff = cash_after_step2 - (active_zaff * zaff_cost)
             if cash_after_zaff < 0:
-                buy_zaff = cash_after_owned // zaff_cost
+                buy_zaff = cash_after_step2 // zaff_cost
                 buy_ge = 0
             else:
                 buy_zaff = active_zaff
                 buy_ge = cash_after_zaff // ge_cost
 
-            total_craft_staffs = afford_owned_plain + buy_zaff + buy_ge
-            run_profit = finished_alch_cash + owned_plain_profit + (buy_zaff * zaff_prof) + (buy_ge * ge_prof)
+            total_craft_staffs = free_pairs + unpaired_plain + unpaired_orbs + buy_zaff + buy_ge
+            run_profit = finished_alch_cash + free_pairs_profit + step2_profit + (buy_zaff * zaff_prof) + (buy_ge * ge_prof)
 
         total_alchs = owned_finished + total_craft_staffs
 
-        with st.expander(f"{name} — Orb Cost: {orb_cost:,} GP | New GE Profit: {ge_prof:+} GP", expanded=(name in ["Water battlestaff", "Earth battlestaff"])):
-            st.write(f"**Step 1 (Alch Owned Finished):** **{owned_finished:,}** staffs → **+{finished_alch_cash:,} GP** cash")
-            st.write(f"**Step 2 (Buy Orbs for Owned Plain):** Buy **{afford_owned_plain:,}** orbs ({owned_plain_cost:,} GP) → **+{owned_plain_profit:,} GP** net value")
-            st.write(f"**Step 3 (Buy New Staffs + Orbs):** **{buy_zaff}** Zaff + **{buy_ge}** GE staffs")
+        with st.expander(f"{name} — Orb Cost: {orb_cost:,} GP | New GE Profit: {ge_prof:+} GP", expanded=(elem_label == owned_orb_type)):
+            st.write(f"**Step 1 (Ready Stock):** Alch **{owned_finished:,}** finished + craft **{free_pairs:,}** owned staff/orb pairs → **+{finished_alch_cash + free_pairs_profit:,} GP**")
+            st.write(f"**Step 2 (Complete Partial Stock):** Buy **{unpaired_plain:,}** orbs + **{unpaired_orbs:,}** plain staffs (Cost: **{step2_cost:,} GP**)")
+            st.write(f"**Step 3 (Buy Full New Sets):** **{buy_zaff}** Zaff + **{buy_ge}** GE staffs")
             st.write(f"**Total Run Output:** **{total_alchs:,} alchs** | **+{run_profit:,} GP** total cash added | **+{total_craft_staffs * xp:,.1f} Craft XP** + **+{total_alchs * 65:,} Magic XP**")
 # === TAB 2: VORKATH GOAL TRACKER ===
 with tab2:
@@ -232,6 +247,7 @@ with tab5:
         "cash": str(int(cash_stack)),
         "cushion": str(int(extra_cushion)),
         "plain": str(int(owned_plain)),
+        "orbs": str(int(owned_orbs)),
         "finished": str(int(owned_finished)),
         "natures": str(int(owned_natures)),
         "zaff": str(int(zaff_count)),
