@@ -41,15 +41,15 @@ with tab1:
 
     col1, col2, col3 = st.columns(3)
     with col1:
-        cash_stack = st.number_input("Current Cash Stack (GP)", value=get_saved_int("cash", 3500000), step=100000)
+        cash_stack = st.number_input("Current Cash Stack (GP)", value=get_saved_int("cash", 0), step=100000)
         extra_cushion = st.number_input("Extra Cash Cushion Above Bond (GP)", value=get_saved_int("cushion", 0), step=100000)
         bond_goal = live_bond_price + extra_cushion
     with col2:
-        owned_plain = st.number_input("Owned Plain Battlestaves (In Bank/Inv)", value=get_saved_int("plain", 61), step=10)
-        owned_finished = st.number_input("Owned Finished Staffs (Ready to Alch)", value=get_saved_int("finished", 70), step=10)
-        owned_natures = st.number_input("Owned Nature Runes", value=get_saved_int("natures", 11000), step=500)
+        owned_plain = st.number_input("Owned Plain Battlestaves (In Bank/Inv)", value=get_saved_int("plain", 0), step=10)
+        owned_finished = st.number_input("Owned Finished Staffs (Ready to Alch)", value=get_saved_int("finished", 0), step=10)
+        owned_natures = st.number_input("Owned Nature Runes", value=get_saved_int("natures", 0), step=500)
     with col3:
-        include_zaff = st.checkbox("Include Zaff Daily Staffs (7,000 GP)", value=True)
+        include_zaff = st.checkbox("Include Zaff Daily Staffs (7,000 GP)", value=False)
         zaff_choice = st.selectbox(
             "Zaff Daily Tier / Amount",
             ["120 (Elite)", "60 (Hard)", "30 (Medium)", "15 (Easy)", "Custom"],
@@ -57,7 +57,7 @@ with tab1:
             disabled=not include_zaff
         )
         if zaff_choice == "Custom":
-            zaff_count = st.number_input("Custom Zaff Staffs Quantity", value=get_saved_int("zaff", 240), step=15, disabled=not include_zaff)
+            zaff_count = st.number_input("Custom Zaff Staffs Quantity", value=get_saved_int("zaff", 0), step=15, disabled=not include_zaff)
         else:
             zaff_count = int(zaff_choice.split()[0])
 
@@ -143,7 +143,7 @@ with tab2:
 with tab3:
     st.subheader("BAD AFKER: Sapphire Ring & Recoil Alt Tracker")
     c1, c2 = st.columns(2)
-    rings_left = c1.number_input("Rings Remaining in Batch", value=get_saved_int("rings", 9588), step=500)
+    rings_left = c1.number_input("Rings Remaining in Batch", value=get_saved_int("rings", 0), step=500)
     enchant_recoil = c2.checkbox("Enchant into Rings of Recoil", value=True)
 
     gold = data["2357"]["high"]
@@ -228,7 +228,6 @@ with tab5:
     if recoil_prof >= target_recoil_gp:
         st.success(f"🚨 **BUY NOW!** Rings of Recoil hit **{recoil_prof:+} GP** profit (Target: {target_recoil_gp} GP)!")
 
-    # Save current numbers straight into the URL bar so bookmarking remembers them!
     st.query_params.update({
         "cash": str(int(cash_stack)),
         "cushion": str(int(extra_cushion)),
