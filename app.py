@@ -50,7 +50,16 @@ with tab1:
         owned_natures = st.number_input("Owned Nature Runes", value=get_saved_int("natures", 11000), step=500)
     with col3:
         include_zaff = st.checkbox("Include Zaff Daily Staffs (7,000 GP)", value=True)
-        zaff_count = st.number_input("Zaff Staffs Quantity", value=get_saved_int("zaff", 120), step=120, disabled=not include_zaff)
+        zaff_choice = st.selectbox(
+            "Zaff Daily Tier / Amount",
+            ["120 (Elite)", "60 (Hard)", "30 (Medium)", "15 (Easy)", "Custom"],
+            index=0,
+            disabled=not include_zaff
+        )
+        if zaff_choice == "Custom":
+            zaff_count = st.number_input("Custom Zaff Staffs Quantity", value=get_saved_int("zaff", 240), step=15, disabled=not include_zaff)
+        else:
+            zaff_count = int(zaff_choice.split()[0])
 
     active_zaff = zaff_count if include_zaff else 0
     zaff_bonus = (plain_staff - 7000) * active_zaff
